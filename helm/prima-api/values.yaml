@@ -1,0 +1,147 @@
+# Default values for prima-api Helm chart.
+# Override per environment with -f values-<env>.yaml or --set key=value.
+
+# ── Image ─────────────────────────────────────────────────────────────────────
+image:
+  repository: ghcr.io/your-org/prima-api
+  tag: "latest"          # Override in CI with the git SHA
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# ── Replica count ─────────────────────────────────────────────────────────────
+replicaCount: 2           # Minimum replicas (HPA will scale up)
+
+# ── Horizontal Pod Autoscaler ─────────────────────────────────────────────────
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+# ── Service ───────────────────────────────────────────────────────────────────
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8000
+
+# ── Ingress ───────────────────────────────────────────────────────────────────
+ingress:
+  enabled: false
+  className: "nginx"
+  annotations: {}
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+    # nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+  hosts:
+    - host: api.prima.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: prima-api-tls
+      hosts:
+        - api.prima.example.com
+
+# ── Resources ─────────────────────────────────────────────────────────────────
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+# ── Health probes ─────────────────────────────────────────────────────────────
+livenessProbe:
+  httpGet:
+    path: /health
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 15
+  failureThreshold: 3
+  timeoutSeconds: 5
+
+readinessProbe:
+  httpGet:
+    path: /ready
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  failureThreshold: 3
+  timeoutSeconds: 5
+
+# ── Pod disruption budget ─────────────────────────────────────────────────────
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1          # Always keep at least 1 pod running during rollouts
+
+# ── Service Account (for IRSA on EKS) ────────────────────────────────────────
+serviceAccount:
+  create: true
+  name: "prima-api"
+  annotations: {}
+    # eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/prima-tech-challenge-production-api-role
+
+# ── Pod security context ──────────────────────────────────────────────────────
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1001
+  runAsGroup: 1001
+  fsGroup: 1001
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# ── Pod topology spread (multi-AZ HA) ─────────────────────────────────────────
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: prima-api
+
+# ── Node affinity / tolerations ───────────────────────────────────────────────
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# ── Environment variables ─────────────────────────────────────────────────────
+env:
+  AWS_REGION: "us-east-1"
+  DYNAMODB_TABLE_NAME: "prima-tech-challenge-users"
+  S3_BUCKET_NAME: "prima-tech-challenge"
+  APP_ENV: "production"
+  LOG_LEVEL: "INFO"
+  # AWS_ENDPOINT_URL: ""   # Uncomment and set for LocalStack
+
+# ── Secrets (reference existing K8s Secret) ──────────────────────────────────
+# When NOT using IRSA, provide AWS credentials via a secret.
+# In production with IRSA this block is not needed.
+awsCredentialsSecret:
+  enabled: false
+  secretName: "prima-aws-credentials"
+  accessKeyIdKey: "AWS_ACCESS_KEY_ID"
+  secretAccessKeyKey: "AWS_SECRET_ACCESS_KEY"
+
+# ── Rolling update strategy ───────────────────────────────────────────────────
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+# ── Extra annotations ─────────────────────────────────────────────────────────
+podAnnotations: {}
+  # prometheus.io/scrape: "true"
+  # prometheus.io/port: "8000"
+
+deploymentAnnotations: {}
+
+nameOverride: ""
+fullnameOverride: ""

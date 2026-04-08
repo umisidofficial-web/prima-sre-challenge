@@ -1,0 +1,41 @@
+Thank you for installing {{ .Chart.Name }} v{{ .Chart.Version }}!
+
+Application: {{ include "prima-api.fullname" . }}
+Namespace:   {{ .Release.Namespace }}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Accessing the API
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+{{- if .Values.ingress.enabled }}
+The API is exposed via Ingress at:
+{{- range .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+
+{{- else }}
+Port-forward to access the API locally:
+
+  kubectl port-forward -n {{ .Release.Namespace }} \
+    svc/{{ include "prima-api.fullname" . }} 8000:{{ .Values.service.port }}
+
+Then visit:
+  http://localhost:8000/docs   — Swagger UI
+  http://localhost:8000/users  — List users
+{{- end }}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Health & Readiness
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  GET /health  — Liveness probe
+  GET /ready   — Readiness probe
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Autoscaling
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+{{- if .Values.autoscaling.enabled }}
+HPA is ENABLED — pods scale between {{ .Values.autoscaling.minReplicas }} and {{ .Values.autoscaling.maxReplicas }}.
+  kubectl get hpa -n {{ .Release.Namespace }}
+{{- else }}
+HPA is DISABLED — running {{ .Values.replicaCount }} fixed replica(s).
+{{- end }}

@@ -1,0 +1,48 @@
+# values-local.yaml — override for local minikube + LocalStack CE testing
+# Usage:
+#   helm install prima-api ./helm/prima-api \
+#     -f helm/prima-api/values-local.yaml \
+#     --namespace prima --create-namespace
+
+image:
+  repository: prima-api   # built locally: docker build -t prima-api .
+  tag: "latest"
+  pullPolicy: Never        # use local image (minikube docker-env)
+
+replicaCount: 1
+
+autoscaling:
+  enabled: false
+
+podDisruptionBudget:
+  enabled: false
+
+serviceAccount:
+  create: true
+  annotations: {}          # No IRSA needed for local
+
+# Point to LocalStack running on the host machine
+# When using minikube: host.minikube.internal resolves to the host
+env:
+  AWS_REGION: "us-east-1"
+  AWS_ACCESS_KEY_ID: "test"
+  AWS_SECRET_ACCESS_KEY: "test"
+  AWS_ENDPOINT_URL: "http://host.minikube.internal:4566"
+  DYNAMODB_TABLE_NAME: "prima-tech-challenge-users"
+  S3_BUCKET_NAME: "prima-tech-challenge"
+  APP_ENV: "local"
+  LOG_LEVEL: "DEBUG"
+
+ingress:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+# Relax topology constraints (single node cluster)
+topologySpreadConstraints: []

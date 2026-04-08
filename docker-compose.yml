@@ -1,0 +1,80 @@
+services:
+  # ── LocalStack (mocks AWS DynamoDB + S3) ────────────────────────────────────
+  localstack:
+    image: localstack/localstack:3.7
+    container_name: prima-localstack
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=s3,dynamodb,iam,sts
+      - DEFAULT_REGION=us-east-1
+      - DEBUG=0
+      - PERSISTENCE=0
+    volumes:
+      - localstack-data:/var/lib/localstack
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  # ── Infrastructure bootstrap (runs Terraform against LocalStack) ─────────────
+  infra-init:
+    image: hashicorp/terraform:1.9
+    container_name: prima-infra-init
+    working_dir: /workspace/terraform
+    entrypoint: [""]
+    volumes:
+      - ./terraform:/workspace/terraform
+    environment:
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_DEFAULT_REGION=us-east-1
+      - TF_VAR_aws_endpoint_url=http://localstack:4566
+      - TF_VAR_environment=local
+    command:
+      - /bin/sh
+      - -c
+      - |
+        terraform init -input=false && \
+        terraform apply -auto-approve || \
+        terraform apply -auto-approve -refresh=true
+    depends_on:
+      localstack:
+        condition: service_healthy
+
+  # ── Python API Server ────────────────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: prima-api
+    ports:
+      - "8000:8000"
+    environment:
+      - AWS_REGION=us-east-1
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_ENDPOINT_URL=http://localstack:4566
+      - DYNAMODB_TABLE_NAME=prima-tech-challenge-users
+      - S3_BUCKET_NAME=prima-tech-challenge
+      - APP_ENV=local
+      - LOG_LEVEL=DEBUG
+    depends_on:
+      localstack:
+        condition: service_healthy
+      infra-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  localstack-data:
